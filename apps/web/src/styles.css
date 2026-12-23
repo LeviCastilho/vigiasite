@@ -1,0 +1,101 @@
+@import "tailwindcss";
+@import "@fontsource-variable/atkinson-hyperlegible-next";
+@import "@fontsource-variable/atkinson-hyperlegible-mono";
+
+@theme {
+  /* Atkinson Hyperlegible foi desenhada para não confundir 0 com O nem 1 com l. */
+  --font-sans: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+  --font-mono: "Atkinson Hyperlegible Mono Variable", ui-monospace, monospace;
+
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-white: #ffffff;
+
+  /* Superfícies: noite no mar, do fundo para a frente. */
+  --color-night: #0c1a20;
+  --color-panel: #13252d;
+  --color-raised: #1b323c;
+  --color-line: #27434f;
+
+  --color-ink: #e8f1f3;
+  --color-soft: #a6bcc4;
+  --color-signal: #8ed0f0;
+  --color-chart: #5f9ff2;
+
+  /* Status: tom claro para texto, tom cheio para barras e ícones. */
+  --color-up: #7fe0b5;
+  --color-up-fill: #35b37e;
+  --color-down: #ffb0a6;
+  --color-down-fill: #ec6a5e;
+  --color-warn: #f6cf7a;
+  --color-warn-fill: #e5a82b;
+
+  /* Folha do relatório. */
+  --color-paper: #ffffff;
+  --color-paper-ink: #14262e;
+  --color-paper-soft: #4c626b;
+  --color-paper-line: #cfdadf;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background: var(--color-night);
+    scrollbar-color: var(--color-line) transparent;
+  }
+
+  body {
+    min-height: 100dvh;
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-signal);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  summary,
+  select {
+    cursor: pointer;
+  }
+
+  dialog::backdrop {
+    background: rgb(4 11 14 / 0.7);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .field-input {
+    @apply w-full rounded-md border border-line bg-night px-3 py-2.5 text-base text-ink placeholder:text-soft/70 disabled:opacity-60 aria-invalid:border-down-fill;
+  }
+}
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  html {
+    color-scheme: light;
+    background: #ffffff;
+  }
+}

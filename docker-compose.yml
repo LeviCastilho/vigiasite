@@ -1,0 +1,32 @@
+# MySQL só para desenvolvimento e testes.
+services:
+  mysql:
+    image: mysql:8.4
+    ports:
+      - "127.0.0.1:3307:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: root-dev
+      MYSQL_DATABASE: vigiasite
+      MYSQL_USER: vigiasite
+      MYSQL_PASSWORD: vigiasite-dev
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker/mysql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "127.0.0.1",
+          "-uvigiasite",
+          "-pvigiasite-dev",
+          "--silent",
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  mysql-data:

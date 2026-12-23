@@ -1,0 +1,46 @@
+{
+  "name": "vigiasite",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Painel de monitoramento e manutenção de sites: disponibilidade, incidentes, chamados e relatório mensal.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.22"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "postinstall": "npm run db:generate",
+    "dev": "concurrently -k -n api,worker,web -c blue,yellow,magenta \"npm run dev -w @vigiasite/api\" \"npm run dev -w @vigiasite/worker\" \"npm run dev -w @vigiasite/web\"",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "db:up": "docker compose up -d --wait",
+    "db:generate": "npm run db:generate -w @vigiasite/core",
+    "db:migrate": "npm run db:migrate -w @vigiasite/core",
+    "db:seed": "npm run db:seed -w @vigiasite/core",
+    "retention": "npm run retention -w @vigiasite/worker"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.5",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "effect": "^3.22.6",
+    "mysql2": "^3.27.0"
+  }
+}

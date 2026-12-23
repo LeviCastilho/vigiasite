@@ -1,0 +1,228 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum Role {
+  ADMIN
+  CLIENT
+}
+
+enum SiteStatus {
+  PENDING
+  UP
+  DOWN
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_CLIENT
+  DONE
+}
+
+enum TicketPriority {
+  LOW
+  NORMAL
+  HIGH
+}
+
+model Client {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique @db.VarChar(120)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  users   User[]
+  sites   Site[]
+  tickets Ticket[]
+
+  @@map("clients")
+}
+
+model User {
+  id             Int      @id @default(autoincrement())
+  /// Nulo para administrador. Para cliente, define tudo o que ele pode ver.
+  clientId       Int?     @map("client_id")
+  name           String   @db.VarChar(120)
+  email          String   @unique @db.VarChar(190)
+  passwordHash   String   @map("password_hash") @db.VarChar(255)
+  role           Role
+  /// Conta pública de demonstração: não pode trocar e-mail nem senha.
+  isDemo         Boolean  @default(false) @map("is_demo")
+  /// Muda quando a senha muda, o que derruba as sessões antigas.
+  sessionVersion Int      @default(1) @map("session_version")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  client         Client?         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  ticketsOpened  Ticket[]
+  ticketComments TicketComment[]
+  auditLogs      AuditLog[]
+
+  @@map("users")
+}
+
+model Site {
+  id              Int     @id @default(autoincrement())
+  clientId        Int     @map("client_id")
+  name            String  @db.VarChar(120)
+  url             String  @db.VarChar(500)
+  /// Identifica o site no link rastreável de WhatsApp: /r/:slug
+  slug            String  @unique @db.VarChar(60)
+  intervalMinutes Int     @map("interval_minutes")
+  whatsappNumber  String? @map("whatsapp_number") @db.VarChar(15)
+  whatsappMessage String? @map("whatsapp_message") @db.VarChar(300)
+
+  // Retrato da última checagem, atualizado pelo worker.
+  status              SiteStatus @default(PENDING)
+  consecutiveFailures Int        @default(0) @map("consecutive_failures")
+  firstFailureAt      DateTime?  @map("first_failure_at")
+  lastCheckedAt       DateTime?  @map("last_checked_at")
+  lastStatusCode      Int?       @map("last_status_code")
+  lastResponseMs      Int?       @map("last_response_ms")
+  lastError           String?    @map("last_error") @db.VarChar(255)
+  sslExpiresAt        DateTime?  @map("ssl_expires_at")
+
+  // Agenda e reserva: quem reserva grava token e prazo; sem isso ninguém checa.
+  nextCheckAt DateTime  @default(now()) @map("next_check_at")
+  lockToken   String?   @map("lock_token") @db.Char(36)
+  lockedUntil DateTime? @map("locked_until")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  client    Client         @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  checks    Check[]
+  summaries DailySummary[]
+  incidents Incident[]
+  tickets   Ticket[]
+  clicks    ClickEvent[]
+
+  @@index([nextCheckAt])
+  @@map("sites")
+}
+
+model Check {
+  id         BigInt   @id @default(autoincrement())
+  siteId     Int      @map("site_id")
+  checkedAt  DateTime @map("checked_at")
+  ok         Boolean
+  statusCode Int?     @map("status_code")
+  responseMs Int?     @map("response_ms")
+  error      String?  @db.VarChar(255)
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@index([siteId, checkedAt])
+  @@index([checkedAt])
+  @@map("checks")
+}
+
+/// Resumo por dia das checagens que já passaram do prazo de retenção.
+model DailySummary {
+  siteId        Int      @map("site_id")
+  /// Dia no fuso America/Sao_Paulo.
+  day           DateTime @db.Date
+  totalChecks   Int      @map("total_checks")
+  okChecks      Int      @map("ok_checks")
+  responseMsSum Int      @map("response_ms_sum")
+  responseCount Int      @map("response_count")
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@id([siteId, day])
+  @@map("daily_summaries")
+}
+
+model Incident {
+  id                Int       @id @default(autoincrement())
+  siteId            Int       @map("site_id")
+  startedAt         DateTime  @map("started_at")
+  endedAt           DateTime? @map("ended_at")
+  durationSeconds   Int?      @map("duration_seconds")
+  error             String    @db.VarChar(255)
+  /// Vale 1 enquanto o incidente está aberto e nulo depois de fechado. Com o
+  /// índice único abaixo, o banco impede dois incidentes abertos no mesmo site.
+  openSlot          Int?      @default(1) @map("open_slot")
+  downAlertedAt     DateTime? @map("down_alerted_at")
+  recoveryAlertedAt DateTime? @map("recovery_alerted_at")
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@unique([siteId, openSlot])
+  @@index([siteId, startedAt])
+  @@map("incidents")
+}
+
+model Ticket {
+  id          Int            @id @default(autoincrement())
+  clientId    Int            @map("client_id")
+  siteId      Int?           @map("site_id")
+  openedById  Int?           @map("opened_by_id")
+  title       String         @db.VarChar(140)
+  description String         @db.Text
+  priority    TicketPriority @default(NORMAL)
+  status      TicketStatus   @default(OPEN)
+  /// O que foi ajustado, em linguagem de cliente. Vai para o relatório do mês.
+  resolution  String?        @db.VarChar(500)
+  closedAt    DateTime?      @map("closed_at")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  client   Client          @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  site     Site?           @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  openedBy User?           @relation(fields: [openedById], references: [id], onDelete: SetNull)
+  comments TicketComment[]
+
+  @@index([clientId, status])
+  @@index([closedAt])
+  @@map("tickets")
+}
+
+model TicketComment {
+  id        Int      @id @default(autoincrement())
+  ticketId  Int      @map("ticket_id")
+  authorId  Int?     @map("author_id")
+  body      String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author User?  @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([ticketId, createdAt])
+  @@map("ticket_comments")
+}
+
+/// Só site e horário. Nada de IP, navegador ou qualquer dado do visitante.
+model ClickEvent {
+  id        BigInt   @id @default(autoincrement())
+  siteId    Int      @map("site_id")
+  clickedAt DateTime @default(now()) @map("clicked_at")
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@index([siteId, clickedAt])
+  @@map("click_events")
+}
+
+model AuditLog {
+  id        BigInt   @id @default(autoincrement())
+  actorId   Int?     @map("actor_id")
+  /// Nome no momento da ação, para o histórico continuar legível.
+  actorName String   @map("actor_name") @db.VarChar(120)
+  action    String   @db.VarChar(60)
+  entity    String   @db.VarChar(40)
+  entityId  Int      @map("entity_id")
+  details   Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entity, entityId, createdAt])
+  @@map("audit_logs")
+}
