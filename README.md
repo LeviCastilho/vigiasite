@@ -15,32 +15,36 @@ O VigiaSite resolve as três coisas em um lugar só. O cliente entra e vê a res
 ## O que ele faz
 
 **Monitoramento**
+
 - Checa cada site a cada 1, 5 ou 15 minutos: status HTTP, tempo de resposta e validade do certificado SSL.
 - Abre um incidente depois de 2 falhas seguidas e fecha na primeira checagem boa, com início, fim, duração e motivo.
 - Avisa queda e recuperação por e-mail e Telegram, uma vez por incidente. Sem configuração, só registra no log.
 - Mostra o gráfico de resposta de 24 horas, 7 dias e 30 dias.
 
 **Chamados de manutenção**
+
 - O cliente abre o pedido com título, descrição e prioridade, e conversa ali mesmo.
 - Status de aberto a concluído, com histórico de quem mudou e quando.
 
 **Relatório mensal**
+
 - Uma folha por cliente e mês, pronta para imprimir ou salvar em PDF: disponibilidade, incidentes, tempo de resposta e o que foi ajustado.
 - Conta os cliques no botão de WhatsApp por um link rastreável, sem guardar nenhum dado do visitante.
 
 **Quem vê o quê**
+
 - Administrador: todos os clientes e sites.
 - Cliente: só os próprios sites, incidentes, chamados e relatórios.
 
 ## Stack
 
-| Parte | Tecnologias |
-|-------|-------------|
-| Painel (`apps/web`) | React 19, TypeScript, Vite, Tailwind CSS, TanStack Query, Recharts |
-| API (`apps/api`) | Node, Express 5, Zod, JWT em cookie httpOnly, Argon2id |
-| Worker (`apps/worker`) | Node, checagem HTTP própria, Nodemailer |
-| Compartilhado (`packages/core`) | Prisma 7, MySQL 8.4, validação de endereços, cálculos |
-| Testes | Vitest, Supertest e Testing Library |
+| Parte                           | Tecnologias                                                        |
+| ------------------------------- | ------------------------------------------------------------------ |
+| Painel (`apps/web`)             | React 19, TypeScript, Vite, Tailwind CSS, TanStack Query, Recharts |
+| API (`apps/api`)                | Node, Express 5, Zod, JWT em cookie httpOnly, Argon2id             |
+| Worker (`apps/worker`)          | Node, checagem HTTP própria, Nodemailer                            |
+| Compartilhado (`packages/core`) | Prisma 7, MySQL 8.4, validação de endereços, cálculos              |
+| Testes                          | Vitest, Supertest e Testing Library                                |
 
 ## Como rodar
 
@@ -72,10 +76,10 @@ npm run dev -w @vigiasite/web
 
 ### Contas de demonstração
 
-| Perfil | E-mail | Senha (só demonstração) |
-|--------|--------|--------------------------|
-| Administrador | `admin@demo.example` | `demo-admin-vigia` |
-| Cliente | `cliente@demo.example` | `demo-cliente-vigia` |
+| Perfil        | E-mail                 | Senha (só demonstração) |
+| ------------- | ---------------------- | ----------------------- |
+| Administrador | `admin@demo.example`   | `demo-admin-vigia`      |
+| Cliente       | `cliente@demo.example` | `demo-cliente-vigia`    |
 
 Essas contas não podem trocar e-mail nem senha, e não podem ser removidas. A regra está na API, não só na tela.
 
@@ -94,17 +98,17 @@ Os testes de integração usam bancos próprios (`vigiasite_test_api` e `vigiasi
 
 ### Variáveis de ambiente
 
-| Variável | Para que serve | Padrão |
-|----------|----------------|--------|
-| `DATABASE_URL` | Conexão com o MySQL | obrigatória |
-| `JWT_SECRET` | Assina a sessão, com 32 caracteres ou mais | obrigatória |
-| `WEB_ORIGIN` | Endereço do painel, o único liberado no CORS | obrigatória |
-| `API_PORT` | Porta da API | `4001` |
-| `TRUST_PROXY` | Quantos proxies existem na frente da API | `0` |
-| `RETENTION_DAYS` | Dias de checagem bruta guardados | `30` |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | Servidor de e-mail dos alertas | sem e-mail |
-| `ALERT_EMAIL_FROM`, `ALERT_EMAIL_TO` | Remetente e destino dos alertas | sem e-mail |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Alertas no Telegram | sem Telegram |
+| Variável                                               | Para que serve                               | Padrão       |
+| ------------------------------------------------------ | -------------------------------------------- | ------------ |
+| `DATABASE_URL`                                         | Conexão com o MySQL                          | obrigatória  |
+| `JWT_SECRET`                                           | Assina a sessão, com 32 caracteres ou mais   | obrigatória  |
+| `WEB_ORIGIN`                                           | Endereço do painel, o único liberado no CORS | obrigatória  |
+| `API_PORT`                                             | Porta da API                                 | `4001`       |
+| `TRUST_PROXY`                                          | Quantos proxies existem na frente da API     | `0`          |
+| `RETENTION_DAYS`                                       | Dias de checagem bruta guardados             | `30`         |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | Servidor de e-mail dos alertas               | sem e-mail   |
+| `ALERT_EMAIL_FROM`, `ALERT_EMAIL_TO`                   | Remetente e destino dos alertas              | sem e-mail   |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`               | Alertas no Telegram                          | sem Telegram |
 
 ## Arquitetura
 

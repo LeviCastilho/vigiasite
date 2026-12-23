@@ -9,6 +9,7 @@ packages/core/src/generated/
 *.log
 *.tsbuildinfo
 coverage/
+.vitest/
 .vite/
 .DS_Store
 .idea/
