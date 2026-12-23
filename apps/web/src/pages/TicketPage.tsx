@@ -16,6 +16,7 @@ import { api, fieldErrors } from "../lib/api";
 import { formatDateTime } from "../lib/format";
 import { TICKET_STATUS } from "../lib/labels";
 import { useUser } from "../lib/session";
+import { onSubmit } from "../lib/submit";
 
 export function TicketPage() {
   const { id } = useParams();
@@ -109,10 +110,7 @@ function Thread({ ticket }: { ticket: TicketDetail }) {
       )}
       <form
         ref={form}
-        onSubmit={(event) => {
-          event.preventDefault();
-          comment.mutate(new FormData(event.currentTarget).get("body"));
-        }}
+        onSubmit={onSubmit((fields) => comment.mutate(fields.get("body")))}
         className="mt-6 grid gap-3 border-t border-line pt-6"
         noValidate
       >
@@ -142,7 +140,7 @@ function ChangeStatus({ ticket }: { ticket: TicketDetail }) {
 
   return (
     <Panel title="Mudar status">
-      <form action={(form) => change.mutate(form)} className="grid gap-4" noValidate>
+      <form onSubmit={onSubmit(change.mutate)} className="grid gap-4" noValidate>
         <SelectField
           label="Status"
           name="status"

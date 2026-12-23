@@ -5,6 +5,7 @@ import { Logo, Porthole } from "../components/Logo";
 import { Button, FormError, TextField } from "../components/ui";
 import { api, fieldErrors } from "../lib/api";
 import { sessionQuery } from "../lib/session";
+import { onSubmit } from "../lib/submit";
 
 export function LoginPage() {
   const queryClient = useQueryClient();
@@ -35,7 +36,7 @@ export function LoginPage() {
         <p className="mt-3 text-lg text-soft">
           Entre para ver o que está funcionando, o que caiu e o que está sendo ajustado.
         </p>
-        <form action={(form) => signIn.mutate(form)} className="mt-8 grid gap-5" noValidate>
+        <form onSubmit={onSubmit(signIn.mutate)} className="mt-8 grid gap-5" noValidate>
           <TextField
             label="E-mail"
             name="email"

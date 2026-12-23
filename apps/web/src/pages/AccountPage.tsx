@@ -1,24 +1,30 @@
 import type { SessionUser } from "@vigiasite/api/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck } from "lucide-react";
+import { useRef } from "react";
 import { Button, FormError, PageHeader, Panel, TextField } from "../components/ui";
 import { api, fieldErrors } from "../lib/api";
 import { sessionQuery, useUser } from "../lib/session";
+import { onSubmit } from "../lib/submit";
 
 export function AccountPage() {
   const user = useUser();
   const queryClient = useQueryClient();
+  const form = useRef<HTMLFormElement>(null);
   const save = useMutation({
-    mutationFn: (form: FormData) =>
+    mutationFn: (fields: FormData) =>
       api<SessionUser>("/account", {
         method: "PUT",
         body: {
-          email: form.get("email"),
-          currentPassword: form.get("currentPassword"),
-          newPassword: form.get("newPassword") || undefined,
+          email: fields.get("email"),
+          currentPassword: fields.get("currentPassword"),
+          newPassword: fields.get("newPassword") || undefined,
         },
       }),
-    onSuccess: (updated) => queryClient.setQueryData(sessionQuery.queryKey, updated),
+    onSuccess: (updated) => {
+      form.current?.reset();
+      queryClient.setQueryData(sessionQuery.queryKey, updated);
+    },
   });
   const errors = fieldErrors(save.error);
 
@@ -30,7 +36,7 @@ export function AccountPage() {
           : "Troque aqui o e-mail e a senha que você usa para entrar."}
       </PageHeader>
       <Panel className="max-w-xl">
-        <form action={(form) => save.mutate(form)} noValidate>
+        <form ref={form} onSubmit={onSubmit(save.mutate)} noValidate>
           <fieldset disabled={user.isDemo} className="grid gap-5">
             <legend className="sr-only">Dados de acesso</legend>
             <TextField

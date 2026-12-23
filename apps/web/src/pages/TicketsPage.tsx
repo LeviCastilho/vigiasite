@@ -21,6 +21,7 @@ import { formatAgo } from "../lib/format";
 import { TICKET_PRIORITY, TICKET_STATUS } from "../lib/labels";
 import { useUser } from "../lib/session";
 import { useNow } from "../lib/use-now";
+import { onSubmit } from "../lib/submit";
 
 export function TicketsPage() {
   const user = useUser();
@@ -141,7 +142,7 @@ function NewTicket({ onClose }: { onClose: () => void }) {
       {sites.error && <ErrorState error={sites.error} onRetry={() => void sites.refetch()} />}
       {sites.data?.length === 0 && <p>Ainda não há site cadastrado para abrir chamado.</p>}
       {sites.data && sites.data.length > 0 && (
-        <form action={(form) => create.mutate(form)} className="grid gap-5" noValidate>
+        <form onSubmit={onSubmit(create.mutate)} className="grid gap-5" noValidate>
           <div className="grid gap-5 sm:grid-cols-2">
             <SelectField label="Site" name="siteId" error={errors.siteId}>
               {sites.data.map((site) => (

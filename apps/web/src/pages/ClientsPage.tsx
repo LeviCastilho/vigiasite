@@ -15,6 +15,7 @@ import {
   TextField,
 } from "../components/ui";
 import { api, fieldErrors } from "../lib/api";
+import { onSubmit } from "../lib/submit";
 
 type User = ClientItem["users"][number];
 type OpenDialog =
@@ -175,7 +176,7 @@ function ClientForm({ client, onClose }: { client?: ClientItem; onClose: () => v
   );
   return (
     <Dialog title={client ? "Mudar nome" : "Cadastrar cliente"} onClose={onClose}>
-      <form action={(form) => save.mutate(form)} className="grid gap-5" noValidate>
+      <form onSubmit={onSubmit(save.mutate)} className="grid gap-5" noValidate>
         <TextField
           label="Nome do cliente"
           name="name"
@@ -196,7 +197,7 @@ function UserForm({ client, onClose }: { client: ClientItem; onClose: () => void
   const errors = fieldErrors(save.error);
   return (
     <Dialog title={`Dar acesso a ${client.name}`} onClose={onClose}>
-      <form action={(form) => save.mutate(form)} className="grid gap-5" noValidate>
+      <form onSubmit={onSubmit(save.mutate)} className="grid gap-5" noValidate>
         <TextField label="Nome da pessoa" name="name" error={errors.name} />
         <TextField label="E-mail" name="email" type="email" error={errors.email} />
         <TextField

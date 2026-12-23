@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api, fieldErrors } from "../lib/api";
+import { onSubmit } from "../lib/submit";
 import { Dialog } from "./Dialog";
 import { Button, ErrorState, FormError, Loading, SelectField, TextArea, TextField } from "./ui";
 
@@ -45,7 +46,7 @@ export function SiteForm({ site, onClose }: { site?: SiteDetail; onClose: () => 
         <p>Todo site pertence a um cliente. Cadastre um cliente primeiro.</p>
       )}
       {clients.data && clients.data.length > 0 && (
-        <form action={(form) => save.mutate(form)} className="grid gap-5" noValidate>
+        <form onSubmit={onSubmit(save.mutate)} className="grid gap-5" noValidate>
           <TextField
             label="Nome do site"
             name="name"
