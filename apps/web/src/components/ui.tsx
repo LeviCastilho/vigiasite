@@ -1,6 +1,8 @@
 import { CircleAlert, LoaderCircle } from "lucide-react";
 import {
+  useEffect,
   useId,
+  useRef,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactElement,
@@ -190,11 +192,16 @@ export function ErrorState({ error, onRetry }: { error: Error; onRetry?: () => v
   );
 }
 
-/** Erro geral de formulário. Erro de campo já aparece no próprio campo. */
+/** Erro geral de formulário. O foco vai para o primeiro campo errado, que pode estar fora da tela. */
 export function FormError({ error }: { error: Error | null }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    ref.current?.closest("form")?.querySelector<HTMLElement>("[aria-invalid]")?.focus();
+  }, [error]);
+
   if (!error) return null;
   return (
-    <p role="alert" className="flex gap-2 text-down">
+    <p ref={ref} role="alert" className="flex gap-2 text-down">
       <CircleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
       {error.message}
     </p>

@@ -51,6 +51,17 @@ it("senha errada não apaga o e-mail digitado", async () => {
   expect(input("E-mail").value).toBe("alguem@teste.example");
 });
 
+it("campo recusado recebe a mensagem e o foco", async () => {
+  const fields = { currentPassword: "Senha atual incorreta." };
+  const error = { code: "VALIDATION", message: "Confira os campos marcados.", fields };
+  open(<AccountPage />, user, () => Response.json({ error }, { status: 422 }));
+  type("Senha atual", "errada");
+  fireEvent.click(screen.getByRole("button", { name: "Salvar dados de acesso" }));
+
+  expect(await screen.findByText("Senha atual incorreta.")).toBeTruthy();
+  expect(document.activeElement).toBe(input("Senha atual"));
+});
+
 it("depois de salvar a conta, o e-mail novo fica e as senhas somem da tela", async () => {
   open(<AccountPage />, user, () => Response.json({ ...user, email: "novo@teste.example" }));
   type("E-mail", "novo@teste.example");
