@@ -1,9 +1,10 @@
 import { hashPassword, verifyPassword, type PrismaClient } from "@vigiasite/core";
+import { accounts, hasRealAdmin } from "@vigiasite/core/demo";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { audit } from "../audit";
-import type { ApiErrorBody, SessionUser } from "../contracts";
+import type { ApiErrorBody, DemoAccount, SessionUser } from "../contracts";
 import { ApiError, forbidden } from "../errors";
 import type { Session } from "../session";
 import { email, newPassword, parse, text } from "../validation";
@@ -60,6 +61,22 @@ export function authRoutes(prisma: PrismaClient, session: Session): Router {
       clientId: user.clientId,
       isDemo: user.isDemo,
     } satisfies SessionUser);
+  });
+
+  /**
+   * Contas que a tela de login oferece em um clique. Só responde alguma coisa quando elas
+   * existem no banco e não há administrador de verdade: em uso real a lista é vazia.
+   */
+  router.get("/auth/demo-accounts", async (_req, res) => {
+    const inUse = (await hasRealAdmin(prisma))
+      ? []
+      : await prisma.user.findMany({ where: { isDemo: true }, select: { email: true } });
+    const emails = new Set(inUse.map((user) => user.email));
+    res.json(
+      accounts.flatMap(({ role, email, password }) =>
+        emails.has(email) ? [{ role, email, password }] : [],
+      ) satisfies DemoAccount[],
+    );
   });
 
   router.post("/auth/logout", (_req, res) => {

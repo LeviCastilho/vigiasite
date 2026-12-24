@@ -9,15 +9,25 @@ import {
   type SiteModel,
   type UrlPolicy,
 } from "@vigiasite/core";
+import { isExampleSite } from "@vigiasite/core/demo";
 import { Router } from "express";
 import { z } from "zod";
 import { audit } from "../audit";
-import type { ClientRef, IntervalMinutes, SiteDetail, SiteSummary } from "../contracts";
-import { ApiError, notFound } from "../errors";
+import type {
+  ClientRef,
+  IntervalMinutes,
+  SessionUser,
+  SiteDetail,
+  SiteSummary,
+} from "../contracts";
+import { ApiError, forbidden, notFound } from "../errors";
 import { toIncidentItem } from "../incidents";
 import { ownedBy, requireAdmin } from "../session";
 import { RESOLUTION, slicesBySite, sumSlices, type Slice } from "../stats";
 import { parse, readId, text } from "../validation";
+
+/** Com a senha pública, qualquer visitante pode mandar o servidor checar endereços. */
+const DEMO_SITE_LIMIT = 10;
 
 const periodSchema = z.object({ period: z.enum(["24h", "7d", "30d"]).default("24h") });
 
@@ -103,6 +113,7 @@ export function siteRoutes(prisma: PrismaClient, urlPolicy: UrlPolicy): Router {
     res.json({
       ...toSummary(site, segments.get(id)!),
       slug: site.slug,
+      editable: canEdit(res.locals.user, site),
       whatsappNumber: site.whatsappNumber,
       whatsappMessage: site.whatsappMessage,
       whatsappClicksThisMonth,
@@ -117,7 +128,15 @@ export function siteRoutes(prisma: PrismaClient, urlPolicy: UrlPolicy): Router {
   });
 
   router.post("/", requireAdmin, async (req, res) => {
-    const data = await readSite(req.body);
+    const { user } = res.locals;
+    if (user.isDemo && (await prisma.site.count()) >= DEMO_SITE_LIMIT) {
+      throw new ApiError(
+        409,
+        "DEMO_LIMIT",
+        `A demonstração aceita até ${DEMO_SITE_LIMIT} sites. Exclua um que não seja de exemplo.`,
+      );
+    }
+    const data = await readSite(req.body, user);
     const site = await prisma.$transaction(async (tx) => {
       const created = await tx.site.create({ data });
       await audit(tx, res.locals.user, {
@@ -135,7 +154,8 @@ export function siteRoutes(prisma: PrismaClient, urlPolicy: UrlPolicy): Router {
     const id = readId(req, "Site");
     const current = await prisma.site.findUnique({ where: { id } });
     if (!current) throw notFound("Site");
-    const data = await readSite(req.body, id);
+    if (!canEdit(res.locals.user, current)) throw exampleSiteError();
+    const data = await readSite(req.body, res.locals.user, id);
 
     await prisma.$transaction(async (tx) => {
       // Endereço ou intervalo novo vale já: o worker checa na próxima rodada.
@@ -154,6 +174,7 @@ export function siteRoutes(prisma: PrismaClient, urlPolicy: UrlPolicy): Router {
     const id = readId(req, "Site");
     const site = await prisma.site.findUnique({ where: { id } });
     if (!site) throw notFound("Site");
+    if (!canEdit(res.locals.user, site)) throw exampleSiteError();
     await prisma.$transaction(async (tx) => {
       await tx.site.delete({ where: { id } });
       await audit(tx, res.locals.user, {
@@ -167,8 +188,12 @@ export function siteRoutes(prisma: PrismaClient, urlPolicy: UrlPolicy): Router {
   });
 
   /** Valida o formulário, o cliente, o apelido e, principalmente, o endereço. */
-  async function readSite(body: unknown, id = 0) {
+  async function readSite(body: unknown, user: SessionUser, id = 0) {
     const input = parse(siteSchema, body);
+    if (user.isDemo && input.whatsappNumber) {
+      const message = "Conta de demonstração não pode cadastrar WhatsApp.";
+      throw new ApiError(422, "INVALID_DATA", message, { whatsappNumber: message });
+    }
 
     if (!(await prisma.client.findUnique({ where: { id: input.clientId } }))) {
       throw new ApiError(422, "INVALID_DATA", "Confira os campos destacados.", {
@@ -191,6 +216,13 @@ export function siteRoutes(prisma: PrismaClient, urlPolicy: UrlPolicy): Router {
 
   return router;
 }
+
+/** Na demonstração, o histórico dos sites de exemplo não pode sumir pelas mãos de um visitante. */
+const canEdit = (user: SessionUser, site: { slug: string }) =>
+  user.role === "ADMIN" && !(user.isDemo && isExampleSite(site.slug));
+
+const exampleSiteError = () =>
+  forbidden("Os sites de exemplo não mudam na demonstração. Cadastre outro para testar.");
 
 function toSummary(site: SiteWithRelations, slices: Slice[]): SiteSummary {
   const totals = sumSlices(slices);

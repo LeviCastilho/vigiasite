@@ -29,6 +29,9 @@ export type SessionUser = {
   isDemo: boolean;
 };
 
+/** Conta de senha pública, que só existe na demonstração. */
+export type DemoAccount = { role: Role; email: string; password: string };
+
 export type ClientRef = { id: number; name: string };
 
 /** Fatia do período: quantas checagens houve e quantas deram certo. */
@@ -64,6 +67,8 @@ export type IncidentItem = {
 
 export type SiteDetail = SiteSummary & {
   slug: string;
+  /** Falso para cliente e, na demonstração, para os sites de exemplo. */
+  editable: boolean;
   whatsappNumber: string | null;
   whatsappMessage: string | null;
   whatsappClicksThisMonth: number;

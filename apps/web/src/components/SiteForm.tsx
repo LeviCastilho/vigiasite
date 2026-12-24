@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api, fieldErrors } from "../lib/api";
+import { useUser } from "../lib/session";
 import { onSubmit } from "../lib/submit";
 import { Dialog } from "./Dialog";
 import { Button, ErrorState, FormError, Loading, SelectField, TextArea, TextField } from "./ui";
@@ -11,6 +12,7 @@ import { Button, ErrorState, FormError, Loading, SelectField, TextArea, TextFiel
 export function SiteForm({ site, onClose }: { site?: SiteDetail; onClose: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const { isDemo } = useUser();
   const [name, setName] = useState(site?.name ?? "");
   const [slug, setSlug] = useState(site?.slug);
 
@@ -101,7 +103,12 @@ export function SiteForm({ site, onClose }: { site?: SiteDetail; onClose: () => 
             type="tel"
             placeholder="(11) 91234-5678"
             defaultValue={site?.whatsappNumber?.slice(2)}
-            hint="Com ele, dá para contar os cliques no botão de WhatsApp."
+            disabled={isDemo}
+            hint={
+              isDemo
+                ? "Desligado na demonstração, para o link não levar a um número de verdade."
+                : "Com ele, dá para contar os cliques no botão de WhatsApp."
+            }
             error={errors.whatsappNumber}
           />
           <TextArea

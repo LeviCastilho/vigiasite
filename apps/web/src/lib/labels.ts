@@ -1,4 +1,6 @@
-import type { PeriodKey, TicketPriority, TicketStatus } from "@vigiasite/api/contracts";
+import type { PeriodKey, Role, TicketPriority, TicketStatus } from "@vigiasite/api/contracts";
+
+export const ROLE: Record<Role, string> = { ADMIN: "administrador", CLIENT: "cliente" };
 
 export const TICKET_STATUS: Record<TicketStatus, string> = {
   OPEN: "Aberto",

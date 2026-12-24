@@ -12,7 +12,7 @@
     "apps/*"
   ],
   "scripts": {
-    "postinstall": "npm run db:generate",
+    "postinstall": "node scripts/postinstall.js",
     "dev": "concurrently -k -n api,worker,web -c blue,yellow,magenta \"npm run dev -w @vigiasite/api\" \"npm run dev -w @vigiasite/worker\" \"npm run dev -w @vigiasite/web\"",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",

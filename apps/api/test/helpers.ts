@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createPrisma, hashPassword, strictPolicy, type Role } from "@vigiasite/core";
 import request from "supertest";
 import { afterAll, inject } from "vitest";
-import { createApp } from "../src/app";
+import { createApp, type AppOptions } from "../src/app";
 
 export const PASSWORD = "senha-so-dos-testes";
 export const WEB_ORIGIN = "http://painel.test";
@@ -11,8 +11,8 @@ export const WEB_ORIGIN = "http://painel.test";
  * Cada arquivo de teste cria os próprios clientes, sites e usuários com nome único.
  * Assim os arquivos rodam em paralelo no mesmo banco sem um atrapalhar o outro.
  */
-export function setupApi() {
-  const prisma = createPrisma(inject("databaseUrl"));
+export function setupApi(databaseUrl = inject("databaseUrl"), options: Partial<AppOptions> = {}) {
+  const prisma = createPrisma(databaseUrl);
   const app = createApp({
     prisma,
     jwtSecret: "segredo-usado-apenas-nos-testes-automaticos",
@@ -27,6 +27,7 @@ export function setupApi() {
         return [{ address, family: 4 }];
       },
     },
+    ...options,
   });
   afterAll(() => prisma.$disconnect());
 

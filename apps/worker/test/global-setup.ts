@@ -7,6 +7,6 @@ declare module "vitest" {
   }
 }
 
-export default function setup(project: TestProject): void {
-  project.provide("databaseUrl", prepareTestDatabase("worker"));
+export default async function setup(project: TestProject): Promise<void> {
+  project.provide("databaseUrl", await prepareTestDatabase("worker"));
 }

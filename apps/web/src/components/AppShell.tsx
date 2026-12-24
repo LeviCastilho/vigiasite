@@ -27,7 +27,7 @@ export function AppShell() {
         {user.isDemo && (
           <p className="bg-raised px-4 py-2 text-center text-sm text-soft">
             <strong className="text-ink">Demonstração.</strong> Sites e medições são reais. Contas e
-            chamados são fictícios.
+            chamados são fictícios, e qualquer visitante pode mexer aqui.
           </p>
         )}
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 px-4 sm:px-6">

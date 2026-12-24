@@ -81,7 +81,9 @@ npm run dev -w @vigiasite/web
 | Administrador | `admin@demo.example`   | `demo-admin-vigia`      |
 | Cliente       | `cliente@demo.example` | `demo-cliente-vigia`    |
 
-Essas contas não podem trocar e-mail nem senha, e não podem ser removidas. A regra está na API, não só na tela.
+A tela de login tem um botão para entrar em cada uma. Ele só aparece quando a conta existe no banco e não há administrador de verdade, então uma instalação real não mostra nenhum.
+
+Essas contas não podem trocar e-mail nem senha, e não podem ser removidas. Quem entra com a de administrador não altera nem exclui os três sites de exemplo, porque o histórico deles é real. Também não cadastra WhatsApp nem passa de 10 sites. As regras estão na API, não só na tela.
 
 Para ver um incidente nascer, entre como administrador e cadastre `https://example.com/nao-existe` com checagem a cada minuto. A segunda falha seguida abre o incidente.
 
@@ -94,7 +96,7 @@ npm run typecheck
 npm run build
 ```
 
-Os testes de integração usam bancos próprios (`vigiasite_test_api` e `vigiasite_test_worker`) e nunca encostam no banco de desenvolvimento.
+Os testes de integração criam bancos próprios, com nome começando em `vigiasite_test_`, e nunca encostam no banco de desenvolvimento.
 
 ### Variáveis de ambiente
 
@@ -106,6 +108,9 @@ Os testes de integração usam bancos próprios (`vigiasite_test_api` e `vigiasi
 | `API_PORT`                                             | Porta da API                                 | `4001`       |
 | `TRUST_PROXY`                                          | Quantos proxies existem na frente da API     | `0`          |
 | `RETENTION_DAYS`                                       | Dias de checagem bruta guardados             | `30`         |
+| `MIGRATE_ON_START`                                     | Com `true`, cria as tabelas ao iniciar       | desligado    |
+| `WORKER_IN_API`                                        | Com `true`, a API também roda o worker       | desligado    |
+| `DEMO`                                                 | Com `true`, limpa a demonstração todo dia    | desligado    |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | Servidor de e-mail dos alertas               | sem e-mail   |
 | `ALERT_EMAIL_FROM`, `ALERT_EMAIL_TO`                   | Remetente e destino dos alertas              | sem e-mail   |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`               | Alertas no Telegram                          | sem Telegram |
@@ -120,7 +125,7 @@ apps/web ──────► apps/api ──────► MySQL ◄───
                       banco, validação de endereços, cálculos
 ```
 
-A API e o worker não conversam entre si. O banco é o ponto de encontro: a API cadastra o site, o worker encontra na fila. Se um dos dois cair, o outro continua.
+A API e o worker não conversam entre si. O banco é o ponto de encontro: a API cadastra o site, o worker encontra na fila. Se um dos dois cair, o outro continua. Em hospedagem que só aceita um processo, `WORKER_IN_API` roda os dois juntos, com o mesmo código.
 
 O painel importa da API só os tipos das respostas. Mudar uma resposta sem ajustar a tela quebra o `typecheck`.
 
@@ -154,7 +159,7 @@ Antes de enviar, o worker marca o aviso no incidente com uma atualização condi
 
 ### Histórico sem banco infinito
 
-`npm run retention` troca as checagens mais antigas que o prazo por um resumo por dia. Os totais continuam exatos, então o relatório de meses passados não muda. Agende uma vez por dia no cron do servidor. Com prazo menor que 30 dias, o gráfico de 30 dias fica incompleto.
+`npm run retention` troca as checagens mais antigas que o prazo por um resumo por dia. Os totais continuam exatos, então o relatório de meses passados não muda. Agende uma vez por dia no cron do servidor. Com `WORKER_IN_API`, a própria aplicação faz isso. Com prazo menor que 30 dias, o gráfico de 30 dias fica incompleto.
 
 ### Link rastreável
 
@@ -166,11 +171,51 @@ Dizer "sem permissão" confirmaria que aquele registro existe. Toda consulta pas
 
 ## Publicação
 
-1. `npm run build` gera os arquivos do painel em `apps/web/dist` e os servidores em `apps/api/dist` e `apps/worker/dist`.
-2. Sirva o painel como site estático, com todas as rotas caindo no `index.html`.
-3. No mesmo domínio, encaminhe `/api/` e `/r/` para a API. A barra no fim importa: a regra `/r` também pegaria `/relatorios`.
-4. Defina `NODE_ENV=production`, que liga o cookie seguro (exige HTTPS), e `TRUST_PROXY` com o número de proxies.
-5. Inicie com `npm start -w @vigiasite/api` e `npm start -w @vigiasite/worker`.
+Em produção, a API também entrega o painel. São um endereço só, um banco MySQL ou MariaDB e o worker.
+
+| O quê           | Valor                                 |
+| --------------- | ------------------------------------- |
+| Node            | 24                                    |
+| Instalação      | `npm ci`                              |
+| Build           | `npm run build`                       |
+| Arquivo inicial | `apps/api/dist/server.js`             |
+| Raiz do projeto | a raiz do repositório, não `apps/api` |
+
+Variáveis de ambiente:
+
+```bash
+NODE_ENV=production      # cookie seguro (exige HTTPS) e painel servido pela API
+DATABASE_URL=mysql://usuario:senha@127.0.0.1:3306/banco
+JWT_SECRET=              # gere um só para produção
+WEB_ORIGIN=https://painel.exemplo.com
+TRUST_PROXY=1            # quantos proxies existem na frente
+MIGRATE_ON_START=true    # cria as tabelas que faltam ao iniciar
+WORKER_IN_API=true       # quando não dá para rodar o worker à parte
+DEMO=true                # só na demonstração
+```
+
+- **Worker:** em servidor próprio, deixe `WORKER_IN_API` desligado e inicie um processo a mais com `npm start -w @vigiasite/worker`. É melhor assim: publicar uma versão nova da API não interrompe o monitoramento.
+- **`MIGRATE_ON_START`** existe para hospedagem sem terminal. Com terminal, dá para deixar desligado e rodar `npm run db:migrate`.
+- **`DEMO`** cria as contas, os três sites e os chamados de exemplo. Uma vez por dia, **apaga o que os visitantes deixaram** e recria os chamados. Isso acontece quando a aplicação liga ou, se ela já estiver ligada, em até uma hora depois da meia-noite. As medições dos sites de exemplo ficam. Se existir um administrador que não seja de demonstração, ele não mexe em nada. Nunca ligue no banco de um negócio real.
+- **Senha do banco:** símbolos como `@`, `#` e `/` precisam ser codificados na `DATABASE_URL`. Uma senha longa só com letras e números evita o problema.
+- **O build roda sozinho no fim da instalação** quando `NODE_ENV=production`. Se a hospedagem não oferecer o comando para escolher, deixe o campo vazio.
+- As ferramentas de build ficam em `dependencies` de propósito: há hospedagem que não instala `devDependencies`.
+
+### Na Hostinger
+
+1. Em **Websites → Add website**, crie um site do tipo **Web app** no subdomínio e importe este repositório do GitHub.
+2. Use o framework **Other** e o arquivo inicial da tabela. Deixe a pasta de saída vazia. O campo de build pode ficar em **None**, desde que `NODE_ENV=production` esteja nas variáveis.
+3. Crie o banco em **Databases** e preencha as variáveis, com `WORKER_IN_API=true`. No endereço do banco, use `127.0.0.1`, não `localhost`.
+4. Publique. A primeira abertura demora alguns segundos, enquanto as tabelas são criadas.
+5. Em **Advanced → Cron Jobs**, crie uma tarefa a cada 5 minutos com o comando abaixo, trocando o endereço pelo seu.
+
+```bash
+curl -s -o /dev/null https://painel.exemplo.com/api/health
+```
+
+O último passo é o que mantém o monitoramento vivo. A hospedagem desliga a aplicação quando ninguém acessa, e o worker para junto. A tarefa religa, e o worker checa na hora o que estiver atrasado. Sem ela, o painel continua certo, mas os horários sem visita aparecem como "Sem dados".
+
+Cada push na `main` publica de novo. Se a tela abrir com erro, o motivo está no log da aplicação.
 
 ## Fora do escopo
 

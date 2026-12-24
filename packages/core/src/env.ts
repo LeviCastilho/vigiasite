@@ -31,6 +31,12 @@ export function parseEnv<T extends z.ZodType>(schema: T): z.infer<T> {
   throw new Error(`Variáveis de ambiente inválidas (veja o .env.example):\n${problems.join("\n")}`);
 }
 
+/** Só "true" liga. Assim "false" e "0" não ligam por engano. */
+export const flagSchema = z
+  .string()
+  .optional()
+  .transform((value) => value === "true");
+
 export const databaseUrlSchema = z
   .string("defina a conexão com o MySQL")
   .startsWith("mysql://", "use o formato mysql://usuario:senha@host:porta/banco");

@@ -11,6 +11,7 @@ import { reportRoutes } from "./routes/reports";
 import { siteRoutes } from "./routes/sites";
 import { ticketRoutes } from "./routes/tickets";
 import { createSession, requireAdmin } from "./session";
+import { webRoutes } from "./web";
 
 export type AppOptions = {
   prisma: PrismaClient;
@@ -19,6 +20,10 @@ export type AppOptions = {
   secureCookie: boolean;
   /** Quantos proxies existem na frente da API, para o limite por IP enxergar o visitante. */
   trustProxy: number;
+  /** Pasta do painel gerado. Sem ela, a aplicação responde só a API. */
+  webDir?: string;
+  /** Enquanto o banco é preparado, a API espera em vez de responder pela metade. */
+  busy?: () => Promise<unknown> | undefined;
   /** Só os testes trocam, para não depender de DNS. */
   urlPolicy?: UrlPolicy;
 };
@@ -33,7 +38,21 @@ export function createApp(options: AppOptions): express.Express {
   const app = express();
   app.set("trust proxy", options.trustProxy);
   app.use(helmet());
+
+  // Serve para uma tarefa agendada acordar a aplicação sem entrar na conta de ninguém.
+  app.get("/api/health", (_req, res) => {
+    res.json({ ok: true });
+  });
+  app.use(["/api", "/r"], async (_req, _res, next) => {
+    await options.busy?.();
+    next();
+  });
   app.use("/r", clickRoutes(prisma));
+
+  if (options.webDir) {
+    const web = webRoutes(options.webDir);
+    app.use((req, res, next) => (/^\/api(\/|$)/.test(req.path) ? next() : web(req, res, next)));
+  }
 
   app.use(cors({ origin: options.webOrigin, credentials: true }));
   app.use(express.json({ limit: "50kb" }));

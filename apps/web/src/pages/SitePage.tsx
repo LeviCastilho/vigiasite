@@ -74,7 +74,13 @@ export function SitePage() {
             {data.intervalMinutes === 1 ? "minuto" : `${data.intervalMinutes} minutos`}
           </p>
         </div>
-        {user.role === "ADMIN" && (
+        {user.role === "ADMIN" && !data.editable && (
+          <p className="max-w-xs text-sm text-soft">
+            Site de exemplo: as medições são reais, então ele não muda. Cadastre outro no painel
+            para testar.
+          </p>
+        )}
+        {data.editable && (
           <div className="flex gap-3">
             <Button look="secondary" onClick={() => setDialog("edit")}>
               <Pencil className="size-4" aria-hidden="true" />

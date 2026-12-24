@@ -1,4 +1,4 @@
-import type { SessionUser } from "@vigiasite/api/contracts";
+import type { DemoAccount, SessionUser } from "@vigiasite/api/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
@@ -22,11 +22,16 @@ const user: SessionUser = {
   isDemo: false,
 };
 
-function open(page: ReactElement, session: SessionUser | null, response: () => Response) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => response()),
+function open(
+  page: ReactElement,
+  session: SessionUser | null,
+  response: () => Response,
+  demoAccounts: DemoAccount[] = [],
+) {
+  const fetch = vi.fn(async (url: string, _init?: RequestInit) =>
+    url === "/api/auth/demo-accounts" ? Response.json(demoAccounts) : response(),
   );
+  vi.stubGlobal("fetch", fetch);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   queryClient.setQueryData(sessionQuery.queryKey, session);
   render(
@@ -34,6 +39,7 @@ function open(page: ReactElement, session: SessionUser | null, response: () => R
       <MemoryRouter>{page}</MemoryRouter>
     </QueryClientProvider>,
   );
+  return fetch;
 }
 
 const input = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
@@ -49,6 +55,23 @@ it("senha errada não apaga o e-mail digitado", async () => {
 
   expect(await screen.findByText("E-mail ou senha incorretos.")).toBeTruthy();
   expect(input("E-mail").value).toBe("alguem@teste.example");
+  // Sem contas de demonstração no banco, nada na tela fala em demonstração.
+  expect(screen.queryByText(/demonstração/i)).toBeNull();
+});
+
+it("na demonstração, um clique entra na conta do perfil escolhido", async () => {
+  const account = { email: "cliente@demo.example", password: "publica" };
+  const fetch = open(<LoginPage />, null, () => Response.json({ ...user, isDemo: true }), [
+    { role: "ADMIN", email: "admin@demo.example", password: "outra" },
+    { role: "CLIENT", ...account },
+  ]);
+  await screen.findByRole("button", { name: /^Entrar como administrador/ });
+  fireEvent.click(screen.getByRole("button", { name: /^Entrar como cliente/ }));
+
+  // A tela de login some quando a sessão começa.
+  await waitFor(() => expect(screen.queryByLabelText("Senha")).toBeNull());
+  const login = fetch.mock.calls.find(([url]) => url === "/api/auth/login");
+  expect(JSON.parse(String(login?.[1]?.body))).toEqual(account);
 });
 
 it("campo recusado recebe a mensagem e o foco", async () => {
