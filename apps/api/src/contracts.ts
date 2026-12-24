@@ -69,6 +69,8 @@ export type SiteDetail = SiteSummary & {
   slug: string;
   /** Falso para cliente e, na demonstração, para os sites de exemplo. */
   editable: boolean;
+  /** Site fictício da demonstração, com medições inventadas. */
+  simulated: boolean;
   whatsappNumber: string | null;
   whatsappMessage: string | null;
   whatsappClicksThisMonth: number;

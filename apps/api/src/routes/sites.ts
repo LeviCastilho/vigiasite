@@ -22,7 +22,7 @@ import type {
 } from "../contracts";
 import { ApiError, forbidden, notFound } from "../errors";
 import { toIncidentItem } from "../incidents";
-import { ownedBy, requireAdmin } from "../session";
+import { ownedBy, requireAdmin, visibleClients } from "../session";
 import { RESOLUTION, slicesBySite, sumSlices, type Slice } from "../stats";
 import { parse, readId, text } from "../validation";
 
@@ -114,6 +114,7 @@ export function siteRoutes(prisma: PrismaClient, urlPolicy: UrlPolicy): Router {
       ...toSummary(site, segments.get(id)!),
       slug: site.slug,
       editable: canEdit(res.locals.user, site),
+      simulated: isExampleSite(site.slug),
       whatsappNumber: site.whatsappNumber,
       whatsappMessage: site.whatsappMessage,
       whatsappClicksThisMonth,
@@ -129,7 +130,7 @@ export function siteRoutes(prisma: PrismaClient, urlPolicy: UrlPolicy): Router {
 
   router.post("/", requireAdmin, async (req, res) => {
     const { user } = res.locals;
-    if (user.isDemo && (await prisma.site.count()) >= DEMO_SITE_LIMIT) {
+    if (user.isDemo && (await prisma.site.count({ where: ownedBy(user) })) >= DEMO_SITE_LIMIT) {
       throw new ApiError(
         409,
         "DEMO_LIMIT",
@@ -152,7 +153,7 @@ export function siteRoutes(prisma: PrismaClient, urlPolicy: UrlPolicy): Router {
 
   router.put("/:id", requireAdmin, async (req, res) => {
     const id = readId(req, "Site");
-    const current = await prisma.site.findUnique({ where: { id } });
+    const current = await prisma.site.findFirst({ where: { id, ...ownedBy(res.locals.user) } });
     if (!current) throw notFound("Site");
     if (!canEdit(res.locals.user, current)) throw exampleSiteError();
     const data = await readSite(req.body, res.locals.user, id);
@@ -172,7 +173,7 @@ export function siteRoutes(prisma: PrismaClient, urlPolicy: UrlPolicy): Router {
 
   router.delete("/:id", requireAdmin, async (req, res) => {
     const id = readId(req, "Site");
-    const site = await prisma.site.findUnique({ where: { id } });
+    const site = await prisma.site.findFirst({ where: { id, ...ownedBy(res.locals.user) } });
     if (!site) throw notFound("Site");
     if (!canEdit(res.locals.user, site)) throw exampleSiteError();
     await prisma.$transaction(async (tx) => {
@@ -195,7 +196,10 @@ export function siteRoutes(prisma: PrismaClient, urlPolicy: UrlPolicy): Router {
       throw new ApiError(422, "INVALID_DATA", message, { whatsappNumber: message });
     }
 
-    if (!(await prisma.client.findUnique({ where: { id: input.clientId } }))) {
+    const client = await prisma.client.findFirst({
+      where: { AND: [{ id: input.clientId }, visibleClients(user)] },
+    });
+    if (!client) {
       throw new ApiError(422, "INVALID_DATA", "Confira os campos destacados.", {
         clientId: "Escolha o cliente.",
       });
@@ -217,7 +221,7 @@ export function siteRoutes(prisma: PrismaClient, urlPolicy: UrlPolicy): Router {
   return router;
 }
 
-/** Na demonstração, o histórico dos sites de exemplo não pode sumir pelas mãos de um visitante. */
+/** Na demonstração, um visitante não pode tirar os sites de exemplo de quem vem depois. */
 const canEdit = (user: SessionUser, site: { slug: string }) =>
   user.role === "ADMIN" && !(user.isDemo && isExampleSite(site.slug));
 

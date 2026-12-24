@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { accounts, sites } from "@vigiasite/core/demo";
+import { accounts, simulateCheck, sites } from "@vigiasite/core/demo";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, inject, it } from "vitest";
 import { pendingMigrations, refreshDemo } from "../src/startup";
@@ -16,7 +16,7 @@ afterAll(() => rmSync(webDir, { recursive: true }));
 // Banco só deste arquivo: aqui os testes apagam tudo.
 const url = inject("demoDatabaseUrl");
 let busy: Promise<void> | undefined;
-const { app, prisma, createUser, createClient, signIn } = setupApi(url, {
+const { app, prisma, createUser, createClient, createSite, signIn } = setupApi(url, {
   webDir,
   busy: () => busy,
 });
@@ -83,14 +83,45 @@ describe("limpeza diária da demonstração", () => {
     expect(await pendingMigrations(prisma)).toEqual([]);
   });
 
-  it("não encosta em banco de uso real", async () => {
-    const client = await createClient();
-    expect(await refreshDemo(url, night)).toBe("skipped");
-    await createUser("ADMIN");
-    await createUser("CLIENT", client.id, true);
-    expect(await refreshDemo(url, nextDay)).toBe("skipped");
-    expect(await prisma.site.count()).toBe(0);
-    expect(await prisma.client.count()).toBe(1);
+  it("não encosta no que é de uso real, nem com o mesmo nome", async () => {
+    const own = await prisma.client.create({ data: { name: sites[0].client } });
+    const site = await createSite(own.id);
+    const admin = await createUser("ADMIN");
+    const customer = await createUser("CLIENT", own.id);
+    const ticket = await prisma.ticket.create({
+      data: { clientId: own.id, siteId: site.id, title: "De verdade", description: "Oi" },
+    });
+    const entry = { actorName: "Alguém", entity: "ticket", entityId: ticket.id };
+    await prisma.auditLog.create({ data: { ...entry, action: "a", actorId: admin.id } });
+    await prisma.auditLog.create({ data: { ...entry, action: "b", actorId: customer.id } });
+    await prisma.auditLog.create({ data: { ...entry, action: "c" } });
+    const snapshot = async () => ({
+      client: await prisma.client.findUnique({ where: { id: own.id } }),
+      site: await prisma.site.findUnique({ where: { id: site.id } }),
+      users: await prisma.user.findMany({ where: { isDemo: false } }),
+      tickets: await prisma.ticket.findMany({ where: { clientId: own.id } }),
+      log: await prisma.auditLog.findMany({ where: { entityId: ticket.id, entity: "ticket" } }),
+    });
+    const before = await snapshot();
+
+    expect(await refreshDemo(url, night)).toBe("filled");
+    expect(await refreshDemo(url, nextDay)).toBe("reset");
+    expect(await snapshot()).toEqual(before);
+    expect(await prisma.site.count()).toBe(sites.length + 1);
+  });
+
+  it("devolve a conta pública ao cliente de demonstração", async () => {
+    const own = await createClient();
+    const { password: _password, ...account } = accounts[1];
+    await prisma.user.create({
+      data: { ...account, clientId: own.id, isDemo: true, passwordHash: "x", createdAt: night },
+    });
+    await refreshDemo(url, night);
+    const { client } = await prisma.user.findUniqueOrThrow({
+      where: { email: account.email },
+      include: { client: true },
+    });
+    expect(client!.isDemo).toBe(true);
   });
 
   it("dois processos ligando juntos montam uma vez só", async () => {
@@ -100,52 +131,81 @@ describe("limpeza diária da demonstração", () => {
     expect(await prisma.user.count()).toBe(accounts.length);
   });
 
-  it("apaga o que o visitante deixou e mantém as medições reais", async () => {
+  it("no dia seguinte, apaga tudo o que o visitante deixou e monta outra igual", async () => {
     await refreshDemo(url, night);
-    const original = { names: await names(), tickets: await prisma.ticket.count() };
-    const example = await prisma.site.findUniqueOrThrow({ where: { slug: "castilloexp" } });
-    await prisma.check.create({ data: { siteId: example.id, checkedAt: night, ok: true } });
-
-    // O visitante troca os nomes dos dois clientes entre si e cadastra outras coisas.
-    const [first, second] = await prisma.client.findMany({ orderBy: { name: "asc" } });
-    await prisma.client.update({ where: { id: first!.id }, data: { name: "x" } });
-    await prisma.client.update({ where: { id: second!.id }, data: { name: first!.name } });
-    await prisma.client.update({ where: { id: first!.id }, data: { name: second!.name } });
-    const visitor = await createClient();
-    await createUser("CLIENT", visitor.id);
-    await createUser("CLIENT", first!.id);
-    await prisma.site.create({
-      data: {
-        clientId: visitor.id,
-        name: "Do visitante",
-        url: "https://visitante.example/",
-        slug: "visitante",
-        intervalMinutes: 1,
-      },
+    const picture = async () => ({
+      clients: await names(),
+      sites: (await prisma.site.findMany({ orderBy: { slug: "asc" } })).map(({ slug }) => slug),
+      tickets: await prisma.ticket.count(),
+      users: await prisma.user.count(),
+      log: await prisma.auditLog.count(),
     });
-    await prisma.ticket.create({
+    const original = await picture();
+
+    // O visitante muda o nome de um cliente e cadastra outras coisas.
+    const first = await prisma.client.findFirstOrThrow();
+    await prisma.client.update({ where: { id: first.id }, data: { name: "Outro nome" } });
+    const visitor = await createClient(true);
+    await createUser("CLIENT", visitor.id);
+    const author = await createUser("CLIENT", first.id);
+    await createSite(visitor.id);
+    const { id: entityId } = await prisma.ticket.create({
       data: { clientId: visitor.id, title: "Do visitante", description: "Oi" },
     });
+    const entry = { actorName: "Visitante", entity: "ticket", entityId };
+    await prisma.auditLog.create({ data: { ...entry, action: "a", actorId: author.id } });
+    await prisma.auditLog.create({ data: { ...entry, action: "b" } });
 
-    // No mesmo dia nada some, e cliente com nome trocado não ganha uma cópia.
+    // No mesmo dia nada some, e o cliente com nome trocado não ganha uma cópia.
+    const changed = await picture();
     expect(await refreshDemo(url, night)).toBe("filled");
-    expect(await prisma.client.count()).toBe(3);
-    expect(await prisma.site.count()).toBe(sites.length + 1);
+    expect(await picture()).toEqual(changed);
 
     expect(await refreshDemo(url, nextDay)).toBe("reset");
-    expect(await names()).toEqual(original.names);
-    expect(await prisma.site.count()).toBe(sites.length);
-    expect(await prisma.user.count()).toBe(accounts.length);
-    expect(await prisma.ticket.count()).toBe(original.tickets);
-    expect(await prisma.ticket.count({ where: { title: "Do visitante" } })).toBe(0);
-    expect(await prisma.check.count({ where: { siteId: example.id } })).toBe(1);
-    const { client } = await prisma.site.findUniqueOrThrow({
-      where: { slug: "castilloexp" },
-      include: { client: true },
-    });
-    expect(client).toMatchObject({ id: example.clientId, name: "Cliente de demonstração" });
-
+    expect(await picture()).toEqual(original);
+    expect(await prisma.auditLog.count({ where: { actorName: "Visitante" } })).toBe(0);
     expect(await refreshDemo(url, nextDay)).toBe("filled");
+  });
+
+  it("escreve 30 dias de histórico com os incidentes que as checagens mostram", async () => {
+    await refreshDemo(url, nextDay);
+    const saved = await prisma.site.findMany({
+      include: { checks: { orderBy: { checkedAt: "asc" } }, incidents: true },
+    });
+    for (const site of saved) {
+      expect(site.checks).toHaveLength((30 * 24 * 60) / site.intervalMinutes);
+      const expected = [];
+      for (const [index, check] of site.checks.entries()) {
+        if (check.ok || site.checks[index - 1]?.ok === false) continue;
+        const end = site.checks.slice(index).find(({ ok }) => ok);
+        expected.push([check.checkedAt, end?.checkedAt ?? null, check.error]);
+      }
+      const found = site.incidents.map((item) => [item.startedAt, item.endedAt, item.error]);
+      expect(found).toEqual(expected);
+    }
+    // Um site sem queda e pelo menos um com queda na última semana.
+    const weekAgo = nextDay.getTime() - 7 * 86_400_000;
+    expect(saved.some((site) => site.incidents.length === 0)).toBe(true);
+    expect(saved.flatMap((s) => s.incidents).some((i) => i.startedAt.getTime() > weekAgo)).toBe(
+      true,
+    );
+  });
+
+  it("montada no meio de uma queda, mostra o site fora do ar", async () => {
+    const example = sites.find((site) => site.outage)!;
+    const minute = 60_000;
+    let now = nextDay.getTime();
+    while (simulateCheck(example.url, new Date(now))!.ok) now += minute;
+    now += 3 * example.intervalMinutes * minute;
+
+    await refreshDemo(url, new Date(now));
+    const site = await prisma.site.findUniqueOrThrow({
+      where: { slug: example.slug },
+      include: { incidents: { where: { endedAt: null } } },
+    });
+    expect(site).toMatchObject({ status: "DOWN", consecutiveFailures: 3 });
+    expect(site.incidents).toHaveLength(1);
+    expect(site.incidents[0]!.startedAt).toEqual(site.firstFailureAt);
   });
 });
 
@@ -162,30 +222,41 @@ describe("o que a conta pública pode fazer", () => {
   };
   const form = async (data: object = {}) => ({
     name: "Padaria",
-    clientId: (await prisma.client.findFirstOrThrow()).id,
+    clientId: (await prisma.client.findFirstOrThrow({ where: { isDemo: true } })).id,
     url: "https://padaria.example",
     slug: "padaria",
     intervalMinutes: 5,
     ...data,
   });
 
-  it("a tela de login só oferece as contas em uma demonstração", async () => {
+  it("a tela de login só oferece as contas quando há demonstração montada", async () => {
+    await createUser("ADMIN");
+    await createUser("CLIENT", (await createClient()).id, true);
     expect(await offered()).toEqual([]);
     await refreshDemo(url);
     expect((await offered()).map(({ email }) => email)).toEqual(accounts.map((a) => a.email));
-    await createUser("ADMIN");
-    expect(await offered()).toEqual([]);
+  });
+
+  it("os sites de verdade não contam no limite de 10", async () => {
+    const own = await createClient();
+    for (let count = 0; count < 10; count++) await createSite(own.id);
+    const agent = await signInAsDemo();
+    await agent
+      .post("/api/sites")
+      .send(await form())
+      .expect(201);
   });
 
   it("não altera nem exclui os sites de exemplo, mas mexe nos que cadastrou", async () => {
     const agent = await signInAsDemo();
-    const example = await prisma.site.findUniqueOrThrow({ where: { slug: "castilloexp" } });
+    const example = await prisma.site.findUniqueOrThrow({ where: { slug: sites[0].slug } });
     await agent
       .put(`/api/sites/${example.id}`)
       .send(await form())
       .expect(403);
     await agent.delete(`/api/sites/${example.id}`).expect(403);
-    expect((await agent.get(`/api/sites/${example.id}`)).body.editable).toBe(false);
+    const view = { editable: false, simulated: true };
+    expect((await agent.get(`/api/sites/${example.id}`)).body).toMatchObject(view);
 
     const { id } = (
       await agent
@@ -193,7 +264,8 @@ describe("o que a conta pública pode fazer", () => {
         .send(await form())
         .expect(201)
     ).body;
-    expect((await agent.get(`/api/sites/${id}`)).body.editable).toBe(true);
+    const own = { editable: true, simulated: false };
+    expect((await agent.get(`/api/sites/${id}`)).body).toMatchObject(own);
     await agent
       .put(`/api/sites/${id}`)
       .send(await form({ name: "Outra" }))

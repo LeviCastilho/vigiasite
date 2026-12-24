@@ -80,11 +80,15 @@ export const requireAdmin: RequestHandler = (_req, res, next) => {
 };
 
 /**
- * Filtro que toda consulta de dado de cliente precisa usar. Administrador vê tudo;
- * cliente só enxerga o próprio clientId.
+ * Clientes que o usuário pode ver. A conta pública de demonstração e o administrador de
+ * verdade dividem o banco, então cada um só enxerga o próprio lado. Quem é cliente só
+ * enxerga a si mesmo.
  */
-export function ownedBy(user: SessionUser): { clientId?: number } {
-  if (user.role === "ADMIN") return {};
+export function visibleClients(user: SessionUser): { id?: number; isDemo?: boolean } {
+  if (user.role === "ADMIN") return { isDemo: user.isDemo };
   // Cliente sem vínculo não existe pela regra, mas se existir não vê nada.
-  return { clientId: user.clientId ?? -1 };
+  return { id: user.clientId ?? -1, ...(user.isDemo && { isDemo: true }) };
 }
+
+/** Filtro que toda consulta de site ou chamado precisa usar. */
+export const ownedBy = (user: SessionUser) => ({ client: visibleClients(user) });

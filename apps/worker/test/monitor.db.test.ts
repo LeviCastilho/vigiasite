@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { createPrisma, type PrismaClient } from "@vigiasite/core";
+import { simulateCheck, sites } from "@vigiasite/core/demo";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 import { sendPendingAlerts, type AlertChannel } from "../src/alerts";
 import type { CheckResult } from "../src/http-check";
+import { runWorker } from "../src/loop";
 import { claimDueSites, recordCheck } from "../src/monitor";
 import { summarizeOldChecks } from "../src/retention";
 
@@ -164,11 +166,49 @@ describe("incidente e alertas", () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 
+  it("site da demonstração não manda aviso para ninguém", async () => {
+    const client = await prisma.client.create({
+      data: { name: `Cliente ${randomUUID()}`, isDemo: true },
+    });
+    const site = await createSite();
+    await prisma.site.update({ where: { id: site.id }, data: { clientId: client.id } });
+    const send = vi.fn(async () => {});
+
+    for (const value of [0, 1, 2, 3]) {
+      await round(site.id, down, minute(value), [{ name: "teste", send }]);
+    }
+    expect(await prisma.incident.count({ where: { siteId: site.id } })).toBe(1);
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it("o banco recusa um segundo incidente aberto no mesmo site", async () => {
     const site = await createSite();
     const incident = { siteId: site.id, startedAt: minute(0), error: "teste" };
     await prisma.incident.create({ data: incident });
     await expect(prisma.incident.create({ data: incident })).rejects.toThrow();
+  });
+});
+
+describe("site fictício", () => {
+  it("o worker grava a medição simulada em vez de procurar o domínio", async () => {
+    const [example] = sites;
+    const { id } = await createSite();
+    await prisma.site.update({ where: { id }, data: { url: example.url } });
+
+    const stop = new AbortController();
+    const running = runWorker(
+      prisma,
+      { DATABASE_URL: "", SMTP_PORT: 587, RETENTION_DAYS: 30 },
+      stop.signal,
+    );
+    const check = await vi.waitFor(() => prisma.check.findFirstOrThrow({ where: { siteId: id } }));
+    stop.abort();
+    await running;
+
+    const { sslExpiresAt, ...measured } = simulateCheck(example.url, check.checkedAt)!;
+    expect(check).toMatchObject(measured);
+    const site = await prisma.site.findUniqueOrThrow({ where: { id } });
+    if (measured.ok) expect(site.sslExpiresAt).toEqual(sslExpiresAt);
   });
 });
 

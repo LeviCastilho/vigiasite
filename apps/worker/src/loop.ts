@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { logger, type PrismaClient } from "@vigiasite/core";
+import { simulateCheck } from "@vigiasite/core/demo";
 import { createChannels, sendPendingAlerts, type AlertChannel } from "./alerts";
 import type { WorkerEnv } from "./env";
 import { checkSite } from "./http-check";
@@ -35,7 +36,7 @@ export async function runWorker(
 
 async function runCheck(db: PrismaClient, site: ClaimedSite, alertChannels: AlertChannel[]) {
   const checkedAt = new Date();
-  const result = await checkSite(site.url);
+  const result = simulateCheck(site.url, checkedAt) ?? (await checkSite(site.url));
   const recorded = await recordCheck(db, site, result, checkedAt);
   if (!recorded) {
     logger.warn(`Resultado descartado: a reserva de ${site.name} venceu`);

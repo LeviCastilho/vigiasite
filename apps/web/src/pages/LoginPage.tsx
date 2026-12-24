@@ -55,7 +55,7 @@ export function LoginPage() {
         {accounts.length > 0 && (
           <section className="mt-7" aria-labelledby="demo">
             <h2 id="demo" className="text-xl font-semibold">
-              Demonstração, com sites de verdade
+              Demonstração, com dados fictícios
             </h2>
             <p className="mt-1 text-soft">Escolha um perfil e entre sem digitar nada.</p>
             <div className="mt-3 grid gap-2">

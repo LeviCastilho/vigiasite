@@ -53,6 +53,8 @@ export function createChannels(env: WorkerEnv): AlertChannel[] {
  * Envia os avisos que faltam para um site: um de queda e um de recuperação por
  * incidente. A marcação no banco vem antes do envio e só um processo consegue
  * fazê-la, então o mesmo aviso não sai duas vezes nem com dois workers.
+ *
+ * Site da demonstração só avisa no log: qualquer visitante pode cadastrar um quebrado.
  */
 export async function sendPendingAlerts(
   prisma: PrismaClient,
@@ -67,7 +69,9 @@ export async function sendPendingAlerts(
         { endedAt: { not: null }, recoveryAlertedAt: null },
       ],
     },
-    include: { site: { select: { name: true, url: true } } },
+    include: {
+      site: { select: { name: true, url: true, client: { select: { isDemo: true } } } },
+    },
     orderBy: { startedAt: "asc" },
   });
 
@@ -79,7 +83,8 @@ export async function sendPendingAlerts(
     });
     if (claim.count === 0) continue;
 
-    const delivered = await deliver(buildAlert(incident), channels);
+    const { isDemo } = incident.site.client;
+    const delivered = await deliver(buildAlert(incident), isDemo ? [] : channels);
     // Se nenhum canal funcionou, desmarca para tentar de novo na próxima checagem.
     if (!delivered) {
       await prisma.incident.update({ where: { id: incident.id }, data: { [field]: null } });

@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { createPrisma, localDay, logger, type PrismaClient } from "@vigiasite/core";
-import { hasRealAdmin, resetDemo, seedDemo } from "@vigiasite/core/demo";
+import { resetDemo, seedDemo } from "@vigiasite/core/demo";
 
 /** Pasta apps/api. Vale tanto para src/ quanto para dist/, que ficam no mesmo nível. */
 const apiDir = fileURLToPath(new URL("..", import.meta.url));
@@ -52,8 +52,9 @@ export async function pendingMigrations(prisma: PrismaClient): Promise<string[]>
 export type DemoRefresh = "reset" | "filled" | "skipped";
 
 /**
- * Mantém a demonstração publicada em dia. Na primeira vez de cada dia, apaga o que
- * os visitantes deixaram e recria os chamados. Nas outras, só completa o que falta.
+ * Mantém a demonstração publicada em dia. Na primeira vez de cada dia, apaga tudo o que é
+ * dela, com o que os visitantes deixaram, e monta outra. Nunca encosta nos clientes de
+ * verdade que estiverem no mesmo banco.
  */
 export async function refreshDemo(databaseUrl: string, now = new Date()): Promise<DemoRefresh> {
   // Uma conexão só: a trava do MySQL pertence à conexão que a pediu.
@@ -65,16 +66,9 @@ export async function refreshDemo(databaseUrl: string, now = new Date()): Promis
     if (Number(lock?.ok) !== 1) return "skipped";
 
     const account = await prisma.user.findFirst({ where: { isDemo: true } });
-    // Visitante só cria acesso de cliente. Administrador que não é de demonstração, ou cliente
-    // cadastrado antes das contas públicas, indica uma instalação de verdade.
-    if ((await hasRealAdmin(prisma)) || (!account && (await prisma.client.count()) > 0)) {
-      logger.error("DEMO está ligado, mas este banco é de uso real. Nada foi alterado.");
-      return "skipped";
-    }
-
     if (account && localDay(account.createdAt) < localDay(now)) {
       await resetDemo(prisma, now);
-      logger.info("Demonstração limpa e chamados recriados");
+      logger.info("Demonstração apagada e montada de novo");
       return "reset";
     }
     await seedDemo(prisma, now);

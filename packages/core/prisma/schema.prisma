@@ -33,7 +33,9 @@ enum TicketPriority {
 
 model Client {
   id        Int      @id @default(autoincrement())
-  name      String   @unique @db.VarChar(120)
+  name      String   @db.VarChar(120)
+  /// Separa a demonstração do uso real. Quem está de um lado nunca vê o outro.
+  isDemo    Boolean  @default(false) @map("is_demo")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -41,6 +43,7 @@ model Client {
   sites   Site[]
   tickets Ticket[]
 
+  @@unique([isDemo, name])
   @@map("clients")
 }
 
@@ -52,7 +55,7 @@ model User {
   email          String   @unique @db.VarChar(190)
   passwordHash   String   @map("password_hash") @db.VarChar(255)
   role           Role
-  /// Conta pública de demonstração: não pode trocar e-mail nem senha.
+  /// Conta pública de demonstração: não troca e-mail nem senha e só vê clientes isDemo.
   isDemo         Boolean  @default(false) @map("is_demo")
   /// Muda quando a senha muda, o que derruba as sessões antigas.
   sessionVersion Int      @default(1) @map("session_version")

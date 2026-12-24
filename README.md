@@ -2,9 +2,9 @@
 
 Painel que acompanha sites, registra quedas, organiza pedidos de ajuste e monta o relatório do mês para o cliente.
 
-![Painel do VigiaSite com três sites acompanhados](docs/painel.webp)
+![Painel do VigiaSite com quatro sites fictícios acompanhados](docs/painel.webp)
 
-> Projeto de portfólio. Os três sites do painel são reais e as medições também: saem das checagens do worker, nunca do seed. Contas e chamados são de demonstração.
+> Projeto de portfólio. Na demonstração, clientes, sites, medições e chamados são fictícios. O endereço que você cadastrar nela é checado de verdade.
 
 ## O problema
 
@@ -35,6 +35,7 @@ O VigiaSite resolve as três coisas em um lugar só. O cliente entra e vê a res
 
 - Administrador: todos os clientes e sites.
 - Cliente: só os próprios sites, incidentes, chamados e relatórios.
+- Conta de demonstração: só o que é da demonstração, mesmo com clientes de verdade no mesmo banco.
 
 ## Stack
 
@@ -60,7 +61,7 @@ Preencha o `JWT_SECRET` no `.env`. O próprio arquivo traz o comando que gera um
 ```bash
 npm run db:up        # sobe o MySQL
 npm run db:migrate   # cria as tabelas
-npm run db:seed      # sites, contas e chamados de demonstração
+npm run db:seed      # contas, sites, histórico e chamados fictícios
 npm run dev          # API, worker e painel juntos
 ```
 
@@ -81,9 +82,9 @@ npm run dev -w @vigiasite/web
 | Administrador | `admin@demo.example`   | `demo-admin-vigia`      |
 | Cliente       | `cliente@demo.example` | `demo-cliente-vigia`    |
 
-A tela de login tem um botão para entrar em cada uma. Ele só aparece quando a conta existe no banco e não há administrador de verdade, então uma instalação real não mostra nenhum.
+A tela de login tem um botão para entrar em cada uma. Ele só aparece quando há uma demonstração montada no banco, então uma instalação só de uso real não mostra nenhum.
 
-Essas contas não podem trocar e-mail nem senha, e não podem ser removidas. Quem entra com a de administrador não altera nem exclui os três sites de exemplo, porque o histórico deles é real. Também não cadastra WhatsApp nem passa de 10 sites. As regras estão na API, não só na tela.
+Essas contas não podem trocar e-mail nem senha, e não podem ser removidas. Quem entra com a de administrador não vê nenhum cliente de verdade e não altera nem exclui os sites de exemplo, para o próximo visitante ter o que ver. Também não cadastra WhatsApp nem passa de 10 sites. As regras estão na API, não só na tela.
 
 Para ver um incidente nascer, entre como administrador e cadastre `https://example.com/nao-existe` com checagem a cada minuto. A segunda falha seguida abre o incidente.
 
@@ -169,6 +170,14 @@ Antes de enviar, o worker marca o aviso no incidente com uma atualização condi
 
 Dizer "sem permissão" confirmaria que aquele registro existe. Toda consulta passa pelo filtro de dono, e os testes comparam a resposta de um registro alheio com a de um que nunca existiu.
 
+### Demonstração e uso real no mesmo banco
+
+A senha da demonstração é pública, então ela precisa ser um mundo à parte. Cada cliente tem uma marca, `is_demo`, e o filtro de dono fica em um lugar só: a conta pública só enxerga clientes marcados, e o administrador de verdade só enxerga os outros. Sites, chamados, incidentes e relatórios seguem o cliente.
+
+Os sites de exemplo usam `.example`, um domínio reservado que nunca existe. Para eles o worker grava uma medição simulada, que depende só do site e do horário: por isso o histórico de 30 dias, escrito de uma vez, e as checagens seguintes contam a mesma história. O endereço que um visitante cadastra passa pela checagem de verdade. A regra fica em [`packages/core/prisma/simulated-sites.ts`](packages/core/prisma/simulated-sites.ts).
+
+A limpeza diária usa a mesma marca e nunca toca no que é real. Site de demonstração que cai não gera e-mail nem Telegram, porque qualquer visitante pode cadastrar um endereço quebrado. O nome do cliente é único dentro de cada lado: recusar um nome repetido contaria ao visitante quem é cliente de verdade.
+
 ## Publicação
 
 Em produção, a API também entrega o painel. São um endereço só, um banco MySQL ou MariaDB e o worker.
@@ -191,12 +200,12 @@ WEB_ORIGIN=https://painel.exemplo.com
 TRUST_PROXY=1            # quantos proxies existem na frente
 MIGRATE_ON_START=true    # cria as tabelas que faltam ao iniciar
 WORKER_IN_API=true       # quando não dá para rodar o worker à parte
-DEMO=true                # só na demonstração
+DEMO=true                # monta a demonstração pública
 ```
 
 - **Worker:** em servidor próprio, deixe `WORKER_IN_API` desligado e inicie um processo a mais com `npm start -w @vigiasite/worker`. É melhor assim: publicar uma versão nova da API não interrompe o monitoramento.
 - **`MIGRATE_ON_START`** existe para hospedagem sem terminal. Com terminal, dá para deixar desligado e rodar `npm run db:migrate`.
-- **`DEMO`** cria as contas, os três sites e os chamados de exemplo. Uma vez por dia, **apaga o que os visitantes deixaram** e recria os chamados. Isso acontece quando a aplicação liga ou, se ela já estiver ligada, em até uma hora depois da meia-noite. As medições dos sites de exemplo ficam. Se existir um administrador que não seja de demonstração, ele não mexe em nada. Nunca ligue no banco de um negócio real.
+- **`DEMO`** monta as contas públicas e os clientes fictícios, com 30 dias de histórico. Uma vez por dia, **apaga a demonstração inteira**, com o que os visitantes deixaram, e monta outra. Isso acontece quando a aplicação liga ou, se ela já estiver ligada, em até uma hora depois da meia-noite. Os clientes de verdade não são tocados. Sem a demonstração, deixe desligado.
 - **Senha do banco:** símbolos como `@`, `#` e `/` precisam ser codificados na `DATABASE_URL`. Uma senha longa só com letras e números evita o problema.
 - **O build roda sozinho no fim da instalação** quando `NODE_ENV=production`. Se a hospedagem não oferecer o comando para escolher, deixe o campo vazio.
 - As ferramentas de build ficam em `dependencies` de propósito: há hospedagem que não instala `devDependencies`.

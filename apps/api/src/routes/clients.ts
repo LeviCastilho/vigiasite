@@ -4,6 +4,7 @@ import { z } from "zod";
 import { audit } from "../audit";
 import type { ClientItem } from "../contracts";
 import { ApiError, forbidden, notFound } from "../errors";
+import { visibleClients } from "../session";
 import { email, newPassword, parse, readId, text } from "../validation";
 
 const clientSchema = z.object({ name: text("o nome", 2, 120) });
@@ -15,6 +16,7 @@ export function clientRoutes(prisma: PrismaClient): Router {
 
   router.get("/", async (_req, res) => {
     const clients = await prisma.client.findMany({
+      where: visibleClients(res.locals.user),
       orderBy: { name: "asc" },
       select: {
         id: true,
@@ -37,9 +39,10 @@ export function clientRoutes(prisma: PrismaClient): Router {
 
   router.post("/", async (req, res) => {
     const { name } = parse(clientSchema, req.body);
-    await assertNameIsFree(prisma, name);
+    const { isDemo } = res.locals.user;
+    await assertNameIsFree(prisma, { name, isDemo });
     const client = await prisma.$transaction(async (tx) => {
-      const created = await tx.client.create({ data: { name } });
+      const created = await tx.client.create({ data: { name, isDemo } });
       await audit(tx, res.locals.user, {
         action: "client.created",
         entity: "client",
@@ -54,9 +57,11 @@ export function clientRoutes(prisma: PrismaClient): Router {
   router.put("/:id", async (req, res) => {
     const id = readId(req, "Cliente");
     const { name } = parse(clientSchema, req.body);
-    const client = await prisma.client.findUnique({ where: { id } });
+    const client = await prisma.client.findFirst({
+      where: { AND: [{ id }, visibleClients(res.locals.user)] },
+    });
     if (!client) throw notFound("Cliente");
-    await assertNameIsFree(prisma, name, id);
+    await assertNameIsFree(prisma, { name, isDemo: client.isDemo }, id);
 
     await prisma.$transaction(async (tx) => {
       await tx.client.update({ where: { id }, data: { name } });
@@ -72,8 +77,8 @@ export function clientRoutes(prisma: PrismaClient): Router {
 
   router.delete("/:id", async (req, res) => {
     const id = readId(req, "Cliente");
-    const client = await prisma.client.findUnique({
-      where: { id },
+    const client = await prisma.client.findFirst({
+      where: { AND: [{ id }, visibleClients(res.locals.user)] },
       include: {
         _count: { select: { sites: true, tickets: true, users: { where: { isDemo: true } } } },
       },
@@ -103,7 +108,10 @@ export function clientRoutes(prisma: PrismaClient): Router {
   router.post("/:id/users", async (req, res) => {
     const clientId = readId(req, "Cliente");
     const input = parse(userSchema, req.body);
-    if (!(await prisma.client.findUnique({ where: { id: clientId } }))) throw notFound("Cliente");
+    const client = await prisma.client.findFirst({
+      where: { AND: [{ id: clientId }, visibleClients(res.locals.user)] },
+    });
+    if (!client) throw notFound("Cliente");
     if (await prisma.user.findUnique({ where: { email: input.email } })) {
       throw new ApiError(409, "EMAIL_TAKEN", "Este e-mail já está em uso.", {
         email: "Este e-mail já está em uso.",
@@ -129,7 +137,11 @@ export function clientRoutes(prisma: PrismaClient): Router {
   router.delete("/:id/users/:userId", async (req, res) => {
     const clientId = readId(req, "Cliente");
     const user = await prisma.user.findFirst({
-      where: { id: Number(req.params.userId) || 0, clientId },
+      where: {
+        id: Number(req.params.userId) || 0,
+        clientId,
+        client: visibleClients(res.locals.user),
+      },
     });
     if (!user) throw notFound("Acesso");
     if (user.isDemo) throw demoAccountError();
@@ -149,8 +161,12 @@ export function clientRoutes(prisma: PrismaClient): Router {
   return router;
 }
 
-async function assertNameIsFree(prisma: PrismaClient, name: string, exceptId = 0) {
-  const taken = await prisma.client.findFirst({ where: { name, id: { not: exceptId } } });
+async function assertNameIsFree(
+  prisma: PrismaClient,
+  client: { name: string; isDemo: boolean },
+  exceptId = 0,
+) {
+  const taken = await prisma.client.findFirst({ where: { ...client, id: { not: exceptId } } });
   if (taken) {
     throw new ApiError(409, "NAME_TAKEN", "Já existe um cliente com este nome.", {
       name: "Já existe um cliente com este nome.",

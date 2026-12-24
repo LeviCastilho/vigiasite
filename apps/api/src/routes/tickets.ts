@@ -134,7 +134,7 @@ export function ticketRoutes(prisma: PrismaClient): Router {
     const input = parse(statusSchema, req.body);
 
     await prisma.$transaction(async (tx) => {
-      const ticket = await tx.ticket.findUnique({ where: { id } });
+      const ticket = await tx.ticket.findFirst({ where: { id, ...ownedBy(res.locals.user) } });
       if (!ticket) throw notFound("Chamado");
       if (ticket.status === input.status) {
         throw new ApiError(409, "SAME_STATUS", "O chamado já está com este status.");

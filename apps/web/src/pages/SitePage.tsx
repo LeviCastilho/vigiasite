@@ -60,24 +60,33 @@ export function SitePage() {
           <SiteStatusBadge site={data} className="text-lg" />
           <h1 className="mt-1 text-4xl font-semibold tracking-tight sm:text-5xl">{data.name}</h1>
           <p className="mt-2 text-soft">
-            <a
-              href={data.url}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded font-mono break-all text-signal underline-offset-4 hover:underline"
-            >
-              {hostname(data.url)}
-              <ExternalLink className="size-4 shrink-0" aria-hidden="true" />
-              <span className="sr-only">(abre em outra aba)</span>
-            </a>
-            , checado a cada{" "}
+            {data.simulated ? (
+              <>
+                <span className="font-mono break-all text-ink">{hostname(data.url)}</span>, site
+                fictício com medições simuladas a cada{" "}
+              </>
+            ) : (
+              <>
+                <a
+                  href={data.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded font-mono break-all text-signal underline-offset-4 hover:underline"
+                >
+                  {hostname(data.url)}
+                  <ExternalLink className="size-4 shrink-0" aria-hidden="true" />
+                  <span className="sr-only">(abre em outra aba)</span>
+                </a>
+                , checado a cada{" "}
+              </>
+            )}
             {data.intervalMinutes === 1 ? "minuto" : `${data.intervalMinutes} minutos`}
           </p>
         </div>
         {user.role === "ADMIN" && !data.editable && (
           <p className="max-w-xs text-sm text-soft">
-            Site de exemplo: as medições são reais, então ele não muda. Cadastre outro no painel
-            para testar.
+            Site de exemplo: ele não muda. Para testar, cadastre outro no painel com um endereço que
+            exista, e a checagem dele será de verdade.
           </p>
         )}
         {data.editable && (

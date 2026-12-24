@@ -13,6 +13,7 @@ import { z } from "zod";
 import type { MonthlyReport } from "../contracts";
 import { ApiError, notFound } from "../errors";
 import { toIncidentItem } from "../incidents";
+import { visibleClients } from "../session";
 import { totalsBySite } from "../stats";
 import { parse } from "../validation";
 
@@ -25,20 +26,16 @@ export function reportRoutes(prisma: PrismaClient): Router {
   const router = Router();
 
   router.get("/:clientId/:month", async (req, res) => {
-    const { user } = res.locals;
     const { clientId, month } = parse(paramsSchema, req.params);
     const now = new Date();
     if (month > localMonth(now)) {
       throw new ApiError(422, "FUTURE_MONTH", "Este mês ainda não começou.");
     }
 
-    const allowed = user.role === "ADMIN" || user.clientId === clientId;
-    const client = allowed
-      ? await prisma.client.findUnique({
-          where: { id: clientId },
-          select: { id: true, name: true, sites: { orderBy: { name: "asc" } } },
-        })
-      : null;
+    const client = await prisma.client.findFirst({
+      where: { AND: [{ id: clientId }, visibleClients(res.locals.user)] },
+      select: { id: true, name: true, sites: { orderBy: { name: "asc" } } },
+    });
     if (!client) throw notFound("Relatório");
 
     const period = monthPeriod(month);

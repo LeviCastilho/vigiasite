@@ -35,7 +35,8 @@ export function setupApi(databaseUrl = inject("databaseUrl"), options: Partial<A
     prisma,
     app,
 
-    createClient: () => prisma.client.create({ data: { name: `Cliente ${randomUUID()}` } }),
+    createClient: (isDemo = false) =>
+      prisma.client.create({ data: { name: `Cliente ${randomUUID()}`, isDemo } }),
 
     createSite: (clientId: number, data: { whatsappNumber?: string; name?: string } = {}) =>
       prisma.site.create({
